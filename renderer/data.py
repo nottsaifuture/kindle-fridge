@@ -8,6 +8,7 @@ import time as time_module
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -479,3 +480,75 @@ def fetch_next_bin(calendar, tz, today, days=7):
             found.append(Bin(day, match.group(1).lower()))
     found.sort(key=lambda b: (b.day, b.colour))
     return found[0] if found else None
+
+
+# ------------------------------------------------------- Met Office warnings
+
+WARNINGS_URL = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/"
+LEVELS = {"yellow": 1, "amber": 2, "red": 3}
+# "Yellow warning of rain affecting East Midlands: Derby, Derbyshire,
+#  Nottingham valid from 2100 Mon 30 Nov to 1200 Wed 02 Dec"
+WARNING_PATTERN = re.compile(
+    r"^(yellow|amber|red) warning of (.+?) affecting [^:]*:\s*(.*?)\s+valid from "
+    r"(\d{4}) \w+ (\d{1,2}) (\w{3}) to (\d{4}) \w+ (\d{1,2}) (\w{3})",
+    re.IGNORECASE | re.DOTALL)
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+@dataclass
+class WeatherWarning:
+    level: str  # "yellow", "amber" or "red"
+    kind: str  # "rain", "wind", "snow, ice", "thunderstorms", ...
+    start: datetime
+    end: datetime
+
+
+def _warning_time(hhmm, day, month, tz, now):
+    """The feed gives no year: pick the one that puts the date nearest now."""
+    month = MONTHS.index(month.lower()[:3]) + 1
+    best = None
+    for year in (now.year - 1, now.year, now.year + 1):
+        try:
+            t = datetime(year, month, int(day), int(hhmm[:2]), int(hhmm[2:]), tzinfo=tz)
+        except ValueError:
+            continue
+        if best is None or abs(t - now) < abs(best - now):
+            best = t
+    return best
+
+
+def parse_warnings(xml_bytes, areas, tz, now):
+    """Warnings from the Met Office regional RSS feed that cover one of
+    `areas` (council areas as the feed names them; empty = the whole region)
+    and haven't ended. Most severe first, then soonest."""
+    wanted = {a.strip().lower() for a in areas if a.strip()}
+    found, seen = [], set()
+    for item in ET.fromstring(xml_bytes).iter("item"):
+        match = WARNING_PATTERN.search((item.findtext("description") or "").strip())
+        if not match:
+            continue
+        level, kind, where, h1, d1, m1, h2, d2, m2 = match.groups()
+        places = {p.strip().lower() for p in where.split(",")}
+        if wanted and not wanted & places:
+            continue
+        start = _warning_time(h1, d1, m1, tz, now)
+        end = _warning_time(h2, d2, m2, tz, now)
+        if not start or not end or end <= now:
+            continue
+        key = (level.lower(), kind.lower(), start, end)
+        if key not in seen:
+            seen.add(key)
+            found.append(WeatherWarning(level.lower(), kind.lower(), start, end))
+    found.sort(key=lambda w: (-LEVELS[w.level], w.start))
+    return found
+
+
+def fetch_warnings(region, areas, tz, now):
+    """Never fails the render: on any error there are simply no warnings."""
+    if not region:
+        return []
+    try:
+        return parse_warnings(_get(WARNINGS_URL + region, attempts=2), areas, tz, now)
+    except Exception as error:
+        print(f"Warnings feed failed: {type(error).__name__}")
+        return []

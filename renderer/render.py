@@ -124,6 +124,8 @@ TEXT = {
         "calendar_failed": "Calendar unavailable right now",
         "updated": lambda d: f"Updated {d.day} {d:%b} {d:%H:%M}",
         "bin": lambda colour, when: f"{colour.title()} bin · {when}",
+        "warning": lambda level, kind: f"{level.title()} warning · {kind.capitalize()}",
+        "until": lambda when: f"Until {when}",
     },
     "zh-HK": {
         "weekdays": WEEKDAYS,
@@ -142,8 +144,15 @@ TEXT = {
         "calendar_failed": "日曆暫時讀取唔到",
         "updated": lambda d: f"更新於 {d.month}月{d.day}日 {d:%H:%M}",
         "bin": lambda colour, when: f"{'綠色' if colour == 'green' else '黑色'}垃圾桶 · {when}",
+        "warning": lambda level, kind: (
+            f"{ {'yellow': '黃色', 'amber': '琥珀色', 'red': '紅色'}[level]}天氣警告 · "
+            + "、".join(WARNING_KINDS_ZH.get(k.strip(), k.strip()) for k in kind.split(","))),
+        "until": lambda when: f"直至 {when}",
     },
 }
+WARNING_KINDS_ZH = {"rain": "大雨", "wind": "大風", "snow": "雪", "ice": "結冰",
+                    "thunderstorms": "雷暴", "thunderstorm": "雷暴", "fog": "大霧",
+                    "extreme heat": "酷熱", "lightning": "閃電"}
 T = TEXT["en"]  # set from config in render()
 
 
@@ -162,7 +171,8 @@ def deg(value):
 # ------------------------------------------------------------------ layout
 
 
-def render(cfg, weather, events, calendar_note, now, lunches=(), next_bin=None):
+def render(cfg, weather, events, calendar_note, now, lunches=(), next_bin=None,
+           warnings=()):
     global T
     lang = cfg.get("language", "en")
     T = TEXT.get(lang, TEXT["en"])
@@ -229,8 +239,11 @@ def render(cfg, weather, events, calendar_note, now, lunches=(), next_bin=None):
     col_left = SPLIT + 14
     lunch_h = _lunch_height(lunches, right - col_left)
     cal_bottom = 556 - lunch_h - (14 if lunches else 0)
+    cal_top = 94
+    if warnings:
+        cal_top = _draw_warning(d, warnings, now, col_left, right, cal_top) + 10
     _draw_calendar(d, events, calendar_note, today,
-                   left=col_left, right=right, top=94, bottom=cal_bottom)
+                   left=col_left, right=right, top=cal_top, bottom=cal_bottom)
     if lunches:
         top = cal_bottom + 6
         d.line([(col_left, top), (right, top)], fill=GREY, width=1)
@@ -280,6 +293,38 @@ def _draw_bin(d, next_bin, today, right):
     d.polygon([(bx, by + 8), (bx + 24, by + 8), (bx + 21, by + 34), (bx + 3, by + 34)], fill=fg)
     d.ellipse([bx + 15, by + 30, bx + 25, by + 40], fill=fg, outline=bg, width=2)
     d.text((left + 50, (top + bottom) / 2), label, font=f, fill=fg, anchor="lm")
+
+
+# Warning banner shades: no colour on e-ink, so the word says the level and
+# the shade gets darker with it.
+WARNING_STYLE = {"yellow": (LIGHT, BLACK), "amber": (85, WHITE), "red": (BLACK, WHITE)}
+
+
+def _when(t, today):
+    return f"{day_label(t.date(), today)} {t:%H:%M}"
+
+
+def _draw_warning(d, warnings, now, left, right, top):
+    """Met Office warning banner at the top of the right column: the most
+    severe warning, its time, and how many more there are. Returns its bottom."""
+    w, today = warnings[0], now.date()
+    bg, fg = WARNING_STYLE[w.level]
+    bottom = top + 60
+    d.rounded_rectangle([left, top, right, bottom], radius=10, fill=bg, outline=BLACK, width=2)
+    # Warning triangle with "!".
+    tx, ty = left + 12, top + 12
+    d.polygon([(tx + 17, ty), (tx + 34, ty + 32), (tx, ty + 32)], fill=fg)
+    d.text((tx + 17, ty + 30), "!", font=font(22, "bold"), fill=bg, anchor="ms")
+    text_left, width = left + 58, right - left - 68
+    title = T["warning"](w.level, w.kind)
+    if len(warnings) > 1:
+        title += f"  +{len(warnings) - 1}"
+    d.text((text_left, top + 27), fit(title, font(20, "bold"), width),
+           font=font(20, "bold"), fill=fg, anchor="ls")
+    span = (T["until"](_when(w.end, today)) if w.start <= now
+            else f"{_when(w.start, today)} – {_when(w.end, today)}")
+    d.text((text_left, top + 50), fit(span, font(17), width), font=font(17), fill=fg, anchor="ls")
+    return bottom
 
 
 LUNCH_HEAD, LUNCH_MAIN, LUNCH_DESSERT = 28, 24, 22  # line heights
@@ -368,6 +413,8 @@ def main():
                         help="school lunch menus.json (from the Fire dashboard); optional")
     parser.add_argument("--demo-bin", choices=["green", "black"],
                         help="show a sample bin collection instead of reading BIN_CALENDAR_ID")
+    parser.add_argument("--demo-warning", choices=["yellow", "amber", "red"],
+                        help="show a sample Met Office warning")
     args = parser.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -392,11 +439,19 @@ def main():
         next_bin = data.Bin(now.date() + timedelta(days=2), args.demo_bin)
     else:
         next_bin = data.fetch_next_bin(os.environ.get("BIN_CALENDAR_ID", ""), tz, now.date())
-    image = render(cfg, weather, events, note, now, lunches, next_bin)
+    if args.demo_warning:
+        warnings = [data.WeatherWarning(args.demo_warning, "rain",
+                                        now + timedelta(hours=3), now + timedelta(days=1, hours=6)),
+                    data.WeatherWarning("yellow", "wind", now, now + timedelta(hours=8))]
+    else:
+        warnings = data.fetch_warnings(cfg.get("warning_region", ""),
+                                       cfg.get("warning_areas", []), tz, now)
+    image = render(cfg, weather, events, note, now, lunches, next_bin, warnings)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     image.save(out, optimize=True)
-    print(f"Saved {out} ({len(events)} events, {len(lunches)} lunches)")
+    print(f"Saved {out} ({len(events)} events, {len(lunches)} lunches, "
+          f"{weather.source}, {len(warnings)} warnings)")
 
 
 if __name__ == "__main__":

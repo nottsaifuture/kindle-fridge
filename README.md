@@ -72,6 +72,8 @@ gh secret set METOFFICE_API_KEY -R nottsaifuture/kindle-fridge
 ```
 冇 key、或者 Met Office 冇回應，就會自動改用 Open-Meteo。屏幕右下角會寫住今次用咗邊個（`Met Office` 或 `Open-Meteo`）。想固定用 Open-Meteo，就喺 `renderer/config.json` 加 `"weather_source": "open-meteo"`。
 
+**天氣警告：**Met Office 有涉及 Nottingham 或 Nottinghamshire 嘅天氣警告（黃色、琥珀色、紅色）嘅時候，右邊頂部會顯示一個橫額，寫明警告種類同時間，冇就唔顯示。顏色越深，警告越嚴重：黃色係淺灰，琥珀色係深灰，紅色係黑色。資料來自 Met Office 免費嘅 East Midlands RSS feed，唔使 key。想改地區，就改 `renderer/config.json` 嘅 `warning_region`（`em` = East Midlands）同 `warning_areas`（警告入面寫嘅地方名）；`warning_areas` 留空 `[]` 就會顯示成個地區嘅警告。想預覽，可以加 `--demo-warning amber`。
+
 **改語言：**`renderer/config.json` 嘅 `language`：`"en"` 係英文（預設），`"zh-HK"` 係中文。
 
 ## 步驟 2：攞 Google Calendar 私人連結
