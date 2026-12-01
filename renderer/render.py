@@ -238,7 +238,13 @@ def render(cfg, weather, events, calendar_note, now, lunches=(), next_bin=None):
 
     # Footer under the calendar. The strip right of MARGIN is left blank:
     # the Kindle prints its battery level there, sideways.
-    stamp = f"{cfg['location_name']} · {T['updated'](now)}"
+    # The weather source is named (the Met Office asks for credit, and it shows
+    # when the Open-Meteo fallback was used). Long place names lose the part
+    # after the comma to fit.
+    place = cfg["location_name"]
+    stamp = f"{place} · {weather.source} · {T['updated'](now)}"
+    if text_width(stamp, font(15)) > right - col_left:
+        stamp = f"{place.split(',')[0]} · {weather.source} · {T['updated'](now)}"
     d.text((right - text_width(stamp, font(15)), 572), stamp, font=font(15), fill=GREY)
 
     # Turn it to the Kindle's portrait frame. With the buttons on the right the

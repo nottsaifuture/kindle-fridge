@@ -25,6 +25,7 @@ WMO = {
     65: ("大雨", "rain"),
     66: ("凍雨", "rain"),
     67: ("凍雨", "rain"),
+    68: ("雨夾雪", "rain"),  # Met Office sleet
     71: ("小雪", "snow"),
     73: ("有雪", "snow"),
     75: ("大雪", "snow"),
@@ -34,6 +35,7 @@ WMO = {
     82: ("大驟雨", "showers"),
     85: ("陣雪", "snow"),
     86: ("陣雪", "snow"),
+    89: ("冰雹", "snow"),  # Met Office hail
     95: ("雷暴", "thunder"),
     96: ("雷暴夾冰雹", "thunder"),
     99: ("雷暴夾冰雹", "thunder"),
@@ -44,9 +46,9 @@ ENGLISH = {
     0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy",
     45: "Fog", 48: "Fog",
     51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Icy drizzle", 57: "Icy drizzle",
-    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Icy rain", 67: "Icy rain",
+    61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Icy rain", 67: "Icy rain", 68: "Sleet",
     71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
-    80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers",
+    80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 89: "Hail",
     95: "Thunder", 96: "Thunder, hail", 99: "Thunder, hail",
 }
 

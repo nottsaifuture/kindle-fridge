@@ -75,6 +75,7 @@ jobs:
           DASH_SECRET: ${{ secrets.DASH_SECRET }}
           MENUS_JSON: fire-menu/dist/menus.json
           BIN_CALENDAR_ID: ${{ secrets.BIN_CALENDAR_ID }}
+          METOFFICE_API_KEY: ${{ secrets.METOFFICE_API_KEY }}
         run: |
           if [ -z "$DASH_SECRET" ]; then
             echo "Add a DASH_SECRET repository secret first (see README)." >&2

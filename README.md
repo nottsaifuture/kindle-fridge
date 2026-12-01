@@ -15,7 +15,7 @@
 Cloudflare Worker 定時器（05:50–20:50 倫敦時間，每 30 分鐘，免費）
         ↓ 叫 GitHub 畫圖
 GitHub Actions（免費）
-  ├─ 攞天氣（Open-Meteo，免費，唔使註冊）
+  ├─ 攞天氣（Met Office；佢冇回應就自動改用 Open-Meteo）
   ├─ 攞 Google Calendar（私人 iCal 連結）
   └─ 畫成打橫（800×600）黑白圖，轉 90° 配合 Kindle，放上 GitHub Pages（秘密檔名）
         ↓
@@ -65,6 +65,12 @@ ICAL_URLS="你的iCal連結" .venv/bin/python renderer/render.py
 gh secret set BIN_CALENDAR_ID -R nottsaifuture/kindle-fridge
 ```
 未來 7 日內有收垃圾，右上角就會顯示邊個桶同邊日；冇就唔顯示。
+
+**天氣來源：**預設用 Met Office（Weather DataHub 免費 plan，每日 360 次；同 Home Assistant 用同一條 key 都夠用）。條 key 放喺 GitHub secret `METOFFICE_API_KEY`：
+```bash
+gh secret set METOFFICE_API_KEY -R nottsaifuture/kindle-fridge
+```
+冇 key、或者 Met Office 冇回應，就會自動改用 Open-Meteo。屏幕右下角會寫住今次用咗邊個（`Met Office` 或 `Open-Meteo`）。想固定用 Open-Meteo，就喺 `renderer/config.json` 加 `"weather_source": "open-meteo"`。
 
 **改語言：**`renderer/config.json` 嘅 `language`：`"en"` 係英文（預設），`"zh-HK"` 係中文。
 

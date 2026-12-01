@@ -1,6 +1,8 @@
 """Fetch the weather and calendar data shown on the dashboard."""
 
 import json
+import math
+import os
 import re
 import time as time_module
 import urllib.error
@@ -14,13 +16,14 @@ import icalendar
 import recurring_ical_events
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+METOFFICE_URL = "https://data.hub.api.metoffice.gov.uk/sitespecific/v0/point/"
 USER_AGENT = "kindle-fridge-dashboard/1.0"
 
 
-def _get(url, attempts=4):
+def _get(url, attempts=4, headers=None):
     """Download url, retrying network hiccups (GitHub's runners sometimes
     time out on the first try)."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
@@ -64,6 +67,7 @@ class Weather:
     is_day: bool
     hours: list
     days: list
+    source: str = "Open-Meteo"
 
 
 RAIN_CODE, DRIZZLE_CODE = 61, 51  # WMO "slight rain", "light drizzle"
@@ -89,6 +93,19 @@ def _with_rain(code, chance, mm, min_mm, cfg):
 
 
 def fetch_weather(cfg, now):
+    """Met Office (Weather DataHub) when METOFFICE_API_KEY is set, with
+    Open-Meteo as the fallback if the Met Office fails or there is no key."""
+    key = os.environ.get("METOFFICE_API_KEY", "").strip()
+    if key and cfg.get("weather_source", "metoffice") == "metoffice":
+        try:
+            return fetch_metoffice(cfg, now, key)
+        except Exception as error:  # fall back rather than lose the whole image
+            status = getattr(error, "code", "")
+            print(f"Met Office failed ({type(error).__name__} {status}), using Open-Meteo")
+    return fetch_open_meteo(cfg, now)
+
+
+def fetch_open_meteo(cfg, now):
     params = {
         "latitude": cfg["latitude"],
         "longitude": cfg["longitude"],
@@ -157,6 +174,139 @@ def fetch_weather(cfg, now):
         is_day=bool(current["is_day"]),
         hours=hours,
         days=days,
+    )
+
+
+# ------------------------------------------------------------ Met Office
+
+# Met Office "significant weather" codes -> the WMO codes the icons use.
+# 68 (sleet) and 89 (hail) are WMO codes Open-Meteo never sends; icons.py
+# knows them. Day/night pairs map to the same code.
+METOFFICE_TO_WMO = {
+    -1: 51,  # trace rain
+    0: 0, 1: 0,  # clear night / sunny day
+    2: 2, 3: 2,  # partly cloudy
+    5: 45, 6: 45,  # mist, fog
+    7: 3, 8: 3,  # cloudy, overcast
+    9: 80, 10: 80,  # light rain shower
+    11: 51,  # drizzle
+    12: 61,  # light rain
+    13: 82, 14: 82,  # heavy rain shower
+    15: 65,  # heavy rain
+    16: 68, 17: 68, 18: 68,  # sleet
+    19: 89, 20: 89, 21: 89,  # hail
+    22: 85, 23: 85,  # light snow shower
+    24: 71,  # light snow
+    25: 86, 26: 86,  # heavy snow shower
+    27: 75,  # heavy snow
+    28: 95, 29: 95, 30: 95,  # thunder
+}
+
+
+def _wmo(code):
+    return METOFFICE_TO_WMO.get(code, 3) if code is not None else 3
+
+
+def sun_times(day, lat, lon, tz):
+    """Sunrise and sunset (NOAA's formula, good to a minute or two). The Met
+    Office site-specific API doesn't give them."""
+    n = day.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1 + 0.5)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                       - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g)
+            - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
+            - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    phi = math.radians(lat)
+    cos_ha = (math.cos(math.radians(90.833)) / (math.cos(phi) * math.cos(decl))
+              - math.tan(phi) * math.tan(decl))
+    ha = math.degrees(math.acos(max(-1.0, min(1.0, cos_ha))))
+    midnight = datetime.combine(day, time.min, ZoneInfo("UTC"))
+
+    def at(minutes):
+        return (midnight + timedelta(minutes=minutes)).astimezone(tz)
+
+    return at(720 - 4 * (lon + ha) - eqtime), at(720 - 4 * (lon - ha) - eqtime)
+
+
+def fetch_metoffice(cfg, now, key):
+    tz = ZoneInfo(cfg["timezone"])
+    lat, lon = cfg["latitude"], cfg["longitude"]
+    query = urllib.parse.urlencode({"latitude": lat, "longitude": lon,
+                                    "excludeParameterMetadata": "true"})
+
+    def series(kind):
+        raw = json.loads(_get(f"{METOFFICE_URL}{kind}?{query}", attempts=2,
+                              headers={"apikey": key, "accept": "application/json"}))
+        return raw["features"][0]["properties"]["timeSeries"]
+
+    def when(text):  # "2026-12-01T09:00Z"
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(tz)
+
+    hourly, daily = series("hourly"), series("daily")
+    if not any("dayMaxScreenTemperature" in d for d in daily):
+        # Field names only, to spot an API change in the Actions log.
+        print("Met Office daily fields:", sorted(daily[-1].keys()))
+    suns = {}
+
+    def is_day(t):
+        if t.date() not in suns:
+            suns[t.date()] = sun_times(t.date(), lat, lon, tz)
+        rise, sett = suns[t.date()]
+        return rise <= t < sett
+
+    # "Now" is the latest hour that has started.
+    past = [h for h in hourly if when(h["time"]) <= now]
+    cur = past[-1] if past else hourly[0]
+
+    hours = []
+    for h in hourly:
+        t = when(h["time"])
+        if t <= now or (t - now).total_seconds() % (3 * 3600) >= 3600:
+            continue
+        chance = round(h.get("probOfPrecipitation") or 0)
+        hours.append(Hour(time=t, temp=h["screenTemperature"],
+                          code=_with_rain(_wmo(h.get("significantWeatherCode")), chance,
+                                          h.get("totalPrecipAmount"), 0.2, cfg),
+                          rain=chance, is_day=is_day(t)))
+        if len(hours) == 5:
+            break
+
+    days = []
+    for d in daily:
+        day = date.fromisoformat(d["time"][:10])
+        if day < now.date():
+            continue
+        code = d.get("daySignificantWeatherCode")
+        if code is None:  # today's daytime can drop out of the feed late on
+            code = d.get("nightSignificantWeatherCode")
+        chance = round(max(d.get("dayProbabilityOfPrecipitation") or 0,
+                           d.get("nightProbabilityOfPrecipitation") or 0))
+        t_max = d.get("dayMaxScreenTemperature")
+        t_min = d.get("nightMinScreenTemperature")
+        if t_max is None or t_min is None:
+            # Late in the day the day/night values for today can be missing;
+            # use the hourly temperatures for that date instead.
+            temps = [h["screenTemperature"] for h in hourly if when(h["time"]).date() == day]
+            t_max = t_max if t_max is not None else max(temps)
+            t_min = t_min if t_min is not None else min(temps)
+        rise, sett = sun_times(day, lat, lon, tz)
+        days.append(Day(date=day, code=_with_rain(_wmo(code), chance, 0, 1.0, cfg),
+                        t_max=t_max, t_min=t_min, rain=chance, sunrise=rise, sunset=sett))
+    if not days:
+        raise ValueError("no daily forecast")
+
+    current_rain = cur.get("precipitationRate") or 0
+    return Weather(
+        temp=cur["screenTemperature"],
+        feels=cur["feelsLikeTemperature"],
+        humidity=round(cur["screenRelativeHumidity"]),
+        wind=cur["windSpeed10m"] * 3.6,  # m/s -> km/h
+        code=_with_rain(_wmo(cur.get("significantWeatherCode")), 0, current_rain, 0.1, cfg),
+        is_day=is_day(now),
+        hours=hours,
+        days=days,
+        source="Met Office",
     )
 
 
