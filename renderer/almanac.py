@@ -1,5 +1,5 @@
-"""Almanac layout: a Chinese tear-off calendar page (通勝日曆) on the left and
-the week's school lunches on the right, all in Traditional Chinese.
+"""Almanac layout: a Chinese tear-off calendar page (通勝日曆) on the left, in
+Traditional Chinese, and the week's school lunches on the right, in English.
 
 Chosen with "layout": "almanac" in config.json ("weather" is the old layout).
 """
@@ -126,16 +126,16 @@ def _draw_lunches(d, now, week, left, right):
     """Monday to Friday's school lunches, today's row shaded."""
     today = now.date()
     monday = week[0][0]
-    title = "本週午餐" if monday <= today else "下週午餐"
-    d.text((left, 44), title, font=font(30, "serif"), fill=BLACK, anchor="ls")
+    title = "This week's lunch" if monday <= today else "Next week's lunch"
+    d.text((left, 44), title, font=font(26, "bold"), fill=BLACK, anchor="ls")
     friday = week[-1][0]
-    span = f"{monday.month}月{monday.day}日 – {friday.month}月{friday.day}日"
+    span = f"{monday.day} {monday:%b} – {friday.day} {friday:%b}"
     d.text((right, 44), span, font=font(17), fill=GREY, anchor="rs")
     d.line([(left, 56), (right, 56)], fill=BLACK, width=3)
     d.line([(left, 61), (right, 61)], fill=BLACK, width=1)
 
     if not any(lunch for _, lunch in week):
-        d.text((left, 110), "未有本週午餐資料", font=font(20), fill=GREY, anchor="ls")
+        d.text((left, 110), "No lunch menu for this week yet", font=font(20), fill=GREY, anchor="ls")
         return
 
     top, bottom = 70, 556
@@ -148,19 +148,19 @@ def _draw_lunches(d, now, week, left, right):
         elif i and week[i - 1][0] != today:
             d.line([(left + 10, y), (right - 10, y)], fill=LIGHT, width=1)
         x = left + 10
-        label = f"{WEEKDAYS[day.weekday()]}  {day.month}/{day.day}"
+        label = f"{day:%A} {day.day} {day:%b}"
         if day == today:
-            label += "  今日"
+            label += "  · Today"
         d.text((x, y + 24), label, font=font(19, "bold"), fill=BLACK, anchor="ls")
         if not lunch:
-            d.text((x, y + 48), "冇午餐資料", font=font(17), fill=GREY, anchor="ls")
+            d.text((x, y + 48), "No menu", font=font(17), fill=GREY, anchor="ls")
             continue
         main = wrap(lunch.main, font(18), width, 2)
         for j, line in enumerate(main):
             d.text((x, y + 46 + j * 21), line, font=font(18), fill=BLACK, anchor="ls")
         if lunch.dessert:
             dy = y + 46 + len(main) * 21
-            d.text((x, dy), fit("甜品：" + lunch.dessert, font(16), width),
+            d.text((x, dy), fit("Dessert: " + lunch.dessert, font(16), width),
                    font=font(16), fill=BLACK if day == today else GREY, anchor="ls")
 
 
@@ -173,7 +173,7 @@ def render_almanac(cfg, now, week):
     d.line([(SPLIT, 24), (SPLIT, 576)], fill=GREY, width=1)
     _draw_lunches(d, now, week, SPLIT + 18, right)
 
-    stamp = f"更新於 {now.month}月{now.day}日 {now:%H:%M}"
+    stamp = f"Updated {now.day} {now:%b} {now:%H:%M}"
     d.text((right, 584), stamp, font=font(15), fill=GREY, anchor="rs")
     return finish(img, cfg)
 
