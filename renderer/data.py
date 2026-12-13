@@ -432,6 +432,31 @@ def load_lunches(path, today):
     return lunches
 
 
+def load_week(path, monday):
+    """The five school days from `monday`: a list of (day, Lunch or None)."""
+    by_day = {}
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                menus = json.load(f)["menus"]
+            for menu in menus:  # later entries for the same week win
+                week = date.fromisoformat(menu["weekOf"])
+                for i, item in enumerate(menu["days"][:5]):
+                    by_day[week + timedelta(days=i)] = item
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    week = []
+    for i in range(5):
+        day = monday + timedelta(days=i)
+        item = by_day.get(day)
+        if isinstance(item, dict) and str(item.get("main", "")).strip():
+            week.append((day, Lunch(day, str(item["main"]).strip(),
+                                    str(item.get("dessert", "")).strip())))
+        else:
+            week.append((day, None))
+    return week
+
+
 # ------------------------------------------------------------- bin collection
 
 BIN_PATTERN = re.compile(r"\b(green|black)\s+bin\b", re.IGNORECASE)

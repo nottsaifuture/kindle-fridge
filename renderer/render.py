@@ -41,6 +41,11 @@ FONTS = {
         ("/System/Library/Fonts/STHeiti Light.ttc", None),
         ("/System/Library/Fonts/Hiragino Sans GB.ttc", None),
     ],
+    # Serif (Song/Ming style) for the almanac layout's big date and headings.
+    "serif": [
+        (str(HERE.parent / "fonts" / "NotoSerifHK-Bold.otf"), None),  # GitHub Actions
+        ("/System/Library/Fonts/Supplemental/Songti.ttc", "TC"),
+    ],
     "bold": [
         (str(HERE.parent / "fonts" / "NotoSansHK-Bold.otf"), None),  # GitHub Actions
         ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "HK"),
@@ -260,8 +265,13 @@ def render(cfg, weather, events, calendar_note, now, lunches=(), next_bin=None,
         stamp = f"{place.split(',')[0]} · {weather.source} · {T['updated'](now)}"
     d.text((right - text_width(stamp, font(15)), 572), stamp, font=font(15), fill=GREY)
 
-    # Turn it to the Kindle's portrait frame. With the buttons on the right the
-    # picture turns clockwise; with them on the left, anticlockwise.
+    return finish(img, cfg)
+
+
+def finish(img, cfg):
+    """Turn the landscape picture to the Kindle's portrait frame and snap it
+    to the screen's greys. With the buttons on the right the picture turns
+    clockwise; with them on the left, anticlockwise."""
     if cfg.get("kindle_buttons", "right") == "left":
         img = img.transpose(Image.Transpose.ROTATE_90)
     else:
@@ -420,6 +430,18 @@ def main():
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     tz = ZoneInfo(cfg["timezone"])
     now = datetime.now(tz)
+
+    if cfg.get("layout", "almanac") == "almanac":
+        # Chinese calendar page + this week's school lunches; no weather,
+        # calendar or bins are fetched for it.
+        import almanac
+        week = data.load_week(args.menus, almanac.lunch_week_start(now.date()))
+        image = almanac.render_almanac(cfg, now, week)
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        image.save(out, optimize=True)
+        print(f"Saved {out} (almanac, {sum(1 for _, l in week if l)} lunches this week)")
+        return
 
     weather = data.fetch_weather(cfg, now)
 
