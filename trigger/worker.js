@@ -11,11 +11,14 @@
 const REPO = "nottsaifuture/kindle-fridge";
 const WORKFLOW = "render.yml";
 
-// Only draw while the Kindle is updating (04:05 to 20:05 London time). The
-// first draw at 03:50 makes sure the 04:05 wake-up shows today's date.
-// Cron runs in UTC, so London summer/winter time is worked out here.
-const FIRST = 3 * 60 + 45; // 03:45
-const LAST = 21 * 60; // up to 21:00
+// Draw once a day, just after midnight London time, so the new day's page
+// is ready when the Kindle wakes at 00:30: at 00:10, and again at 00:15 in
+// case the first run fails. (The Kindle's 06:30 wake-up reuses it.)
+// Cron runs in UTC, so London summer/winter time is worked out here: the
+// cron fires at both 23:xx and 00:xx UTC and only the London-midnight one
+// draws.
+const FIRST = 5; // 00:05
+const LAST = 20; // up to 00:20
 
 export function londonMinutes(date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -31,7 +34,7 @@ export function londonMinutes(date) {
 export default {
   async scheduled(event, env, ctx) {
     const minutes = londonMinutes(new Date(event.scheduledTime));
-    if (minutes < FIRST || minutes >= LAST) return; // night: Kindle isn't updating
+    if (minutes < FIRST || minutes >= LAST) return; // not London's midnight hour
 
     const response = await fetch(
       `https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,

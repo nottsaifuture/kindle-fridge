@@ -18,7 +18,7 @@
 ## 點運作
 
 ```
-Cloudflare Worker 定時器（05:50–20:50 倫敦時間，每 30 分鐘，免費）
+Cloudflare Worker 定時器（每日倫敦時間 00:10，00:15 再畫多次做後備，免費）
         ↓ 叫 GitHub 畫圖
 GitHub Actions（免費）
   ├─ 攞天氣（Met Office；佢冇回應就自動改用 Open-Meteo）
@@ -29,7 +29,7 @@ Kindle（kindle-dash）
   每次醒嚟 → WiFi 下載張圖 → 顯示 → 印埋電量 → 返去瞓
 ```
 
-張圖係喺雲端畫，所以你部 Mac 唔使開住。Kindle 每兩個鐘醒一次，每日 8 次（06:05、08:05……最後一次 20:05）。晚上 9 點後到朝早 6 點唔更新，慳電；夜晚屏幕會繼續顯示最後一張圖。
+張圖係喺雲端畫，所以你部 Mac 唔使開住。張圖每日畫一次（過咗午夜，日期先會係新嗰日）。Kindle 每日醒 2 次：00:30 下載新一日嘅圖，06:30 再下載多次做後備（萬一半夜 Wi-Fi 有問題）。其餘時間 Kindle 瞓覺，好慳電。
 
 ## 檔案
 
@@ -113,7 +113,7 @@ gh secret set METOFFICE_API_KEY -R nottsaifuture/kindle-fridge
 
 **私隱：**張圖只可以用呢條秘密網址打開，網站冇其他頁面會連去佢，原理同 Google Calendar 嘅私人 iCal 連結一樣。唔好將條網址俾人。
 
-> **定時畫圖**唔係用 GitHub 自己嘅排程，因為佢成日跳過，而且 60 日冇改動就會暫停。而家改用 Cloudflare Worker `kindle-fridge-trigger`（`trigger/` 資料夾），喺倫敦時間 05:50–20:50 每 30 分鐘叫 GitHub 畫一次。佢用一條只限呢個 repo、只有 **Actions** 權限嘅 GitHub token（Worker secret `GITHUB_TOKEN`）。改咗 `trigger/` 之後，要喺嗰個資料夾行 `npx wrangler deploy`。
+> **定時畫圖**唔係用 GitHub 自己嘅排程，因為佢成日跳過，而且 60 日冇改動就會暫停。而家改用 Cloudflare Worker `kindle-fridge-trigger`（`trigger/` 資料夾），每日倫敦時間 00:10 同 00:15 叫 GitHub 畫圖。佢用一條只限呢個 repo、只有 **Actions** 權限嘅 GitHub token（Worker secret `GITHUB_TOKEN`）。改咗 `trigger/` 之後，要喺嗰個資料夾行 `npx wrangler deploy`。
 >
 > Kindle 屏幕上面嘅「Updated」（更新於）係 **GitHub 畫圖嘅時間**，唔係 Kindle 下載嘅時間。
 

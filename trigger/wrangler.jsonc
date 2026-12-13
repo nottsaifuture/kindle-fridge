@@ -6,9 +6,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "triggers": {
-    // Twice an hour, UTC hours 02-21 so both GMT and BST daytimes are
-    // covered; worker.js skips anything outside 03:45-21:00 London time.
-    // The :50 run finishes well before the Kindle wakes at five past.
-    "crons": ["20,50 2-21 * * *"]
+    // 00:10 and 00:15 London time: 00:xx UTC in winter (GMT), 23:xx UTC in
+    // summer (BST). worker.js skips the tick that isn't London's midnight.
+    "crons": ["10,15 0,23 * * *"]
   }
 }

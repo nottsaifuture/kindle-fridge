@@ -11,7 +11,7 @@ export TIMEZONE="Europe/London"
 # When to wake up and fetch a new image (cron format, Kindle's local time).
 # 04:05, 05:05, 06:05, then every two hours to 20:05; nothing after 9pm or
 # before 4am. Five past gives the :50 draw (triggered by Cloudflare) time to finish.
-export REFRESH_SCHEDULE="5 4,5,6,8,10,12,14,16,18,20 * * *"
+export REFRESH_SCHEDULE="30 0,6 * * *"
 
 # Do a full (flashing) refresh every other update to clear e-ink ghosting.
 export FULL_DISPLAY_REFRESH_RATE=1
