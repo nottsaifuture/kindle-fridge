@@ -9,6 +9,11 @@
 # other times only shows the same picture again; change the timer too.
 export REFRESH_SCHEDULE="30 0,6 * * *"
 export FULL_DISPLAY_REFRESH_RATE="1"
+# Keep the dashboard on screen instead of the "Kindle is sleeping" picture.
+# kindle-dash shows that picture (and skips the download) whenever the next
+# wake-up is further away than this. The longest gap is 06:30 -> 00:30, 18
+# hours, so use 25 hours: no daily schedule can reach it.
+export SLEEP_SCREEN_INTERVAL="90000"
 export BATTERY_COL="1"
 export BATTERY_ROW="39"
 export BATTERY_WARN_PERCENT="20"
